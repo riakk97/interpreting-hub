@@ -6,13 +6,13 @@
 
 ## 每週新增材料流程
 
-1. 使用打包腳本轉換音檔（`.wav` → 64 kbps 單聲道 `.mp3`）並輸出至 `/Users/nhmtw/projects/interpreting-hub-local-data/`：
+1. 使用打包腳本轉換音檔（`.wav` / `.mp4` → 64 kbps 單聲道 `.mp3`）。腳本會**自動偵測本機 Google Drive 同步資料夾** `~/Library/CloudStorage/GoogleDrive-*/My Drive/Interpreting_Hub_Data` 並直接寫入（無須手動拖拉上傳）：
 
 ```bash
 python3 scripts/import_week.py \
   --week-id 115-1_interp3_w16_topic \
   --json /path/to/week16.json \
-  --audio-dir /path/to/week16_wavs
+  --audio-dir /path/to/week16_media
 ```
 
-2. 將 `/Users/nhmtw/projects/interpreting-hub-local-data/` 內的 `data/` 與 `audio/` 上傳／覆蓋至 Google Drive 的 `Interpreting_Hub_Data` 資料夾，三台裝置重新整理即可取得最新教材。
+2. 等 Google Drive 桌面版自動同步完成，三台裝置重新整理網頁即可取得最新教材與音檔。
