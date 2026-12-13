@@ -5,6 +5,7 @@
   const DRIVE_CFG_KEY = 'interp_hub_drive_cfg_v1';
   const OAUTH_SESS_KEY = 'interp_hub_oauth_sess_v1';
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+  const DEFAULT_CLIENT_ID = '193879941677-es5kl2ou16qm326jt075ot3euqui4ef0.apps.googleusercontent.com';
   const DEFAULT_ROOT_FOLDER_ID = '1LrbFS4XpWB-UznutWRc2oYvqirEjB9Hd';
   const AUDIO_LOCAL_THROTTLE_MS = 5000;
 
@@ -52,7 +53,7 @@
 
   function loadDriveCfg() {
     const fallback = {
-      clientId: '',
+      clientId: DEFAULT_CLIENT_ID,
       rootFolderId: DEFAULT_ROOT_FOLDER_ID
     };
     try {
@@ -60,7 +61,7 @@
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return {
-        clientId: (parsed && parsed.clientId ? String(parsed.clientId) : '').trim(),
+        clientId: ((parsed && parsed.clientId ? String(parsed.clientId) : '') || DEFAULT_CLIENT_ID).trim(),
         rootFolderId: ((parsed && parsed.rootFolderId ? String(parsed.rootFolderId) : '') || DEFAULT_ROOT_FOLDER_ID).trim()
       };
     } catch (e) {
