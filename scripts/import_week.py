@@ -24,6 +24,8 @@ from pathlib import Path
 
 
 DEFAULT_OUTPUT_DIR = Path("/Users/nhmtw/projects/interpreting-hub-local-data")
+TRANSCODE_EXTS = {".wav", ".mp4", ".m4a", ".mov", ".webm", ".aac"}
+AUDIO_INPUT_EXTS = TRANSCODE_EXTS | {".mp3"}
 
 
 def find_ffmpeg() -> str:
@@ -33,7 +35,7 @@ def find_ffmpeg() -> str:
     brew_fallback = Path("/opt/homebrew/bin/ffmpeg")
     if brew_fallback.exists():
         return str(brew_fallback)
-    print("錯誤：需要轉檔 .wav 但找不到 ffmpeg。請先執行 `brew install ffmpeg` 後再重試。", file=sys.stderr)
+    print("錯誤：需要轉檔音訊／抽軌（.wav / .mp4）但找不到 ffmpeg。請先執行 `brew install ffmpeg` 後再重試。", file=sys.stderr)
     sys.exit(1)
 
 
@@ -77,6 +79,7 @@ def convert_or_copy_audio(ffmpeg_bin: str | None, src: Path, dst: Path, force: b
         "error",
         "-i",
         str(src),
+        "-vn",
         "-ac",
         "1",
         "-ar",
@@ -276,9 +279,9 @@ def main() -> None:
             print(f"錯誤：音檔來源不是有效資料夾：{src_audio_dir}", file=sys.stderr)
             sys.exit(1)
         src_files = sorted(
-            [p for p in src_audio_dir.iterdir() if p.is_file() and p.suffix.lower() in {".wav", ".mp3"}]
+            [p for p in src_audio_dir.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_INPUT_EXTS]
         )
-        if any(p.suffix.lower() == ".wav" for p in src_files):
+        if any(p.suffix.lower() in TRANSCODE_EXTS for p in src_files):
             get_ffmpeg()
 
         podcast_candidates = [p for p in src_files if p.stem.lower().startswith("podcast")]
@@ -298,14 +301,14 @@ def main() -> None:
         if not pod_src.is_file():
             print(f"錯誤：找不到指定 Podcast 音檔：{pod_src}", file=sys.stderr)
             sys.exit(1)
-        if pod_src.suffix.lower() == ".wav":
+        if pod_src.suffix.lower() in TRANSCODE_EXTS:
             get_ffmpeg()
         pod_out = target_audio_dir / f"{pod_src.stem}.mp3"
         in_sz, out_sz = convert_or_copy_audio(ffmpeg_bin, pod_src, pod_out, force=args.force)
         converted_stats.append((pod_src.name, pod_out.name, in_sz, out_sz))
         meta["podcast_audio"] = f"audio/{args.week_id}/{pod_out.name}"
 
-    # Verify speech audio files
+    # Verify speech audio files (supports both dual-track and single-track segments)
     speech = data.get("speech") or {}
     speech["audio_base"] = f"audio/{args.week_id}/"
     referenced_mp3s: set[str] = set()
@@ -322,10 +325,10 @@ def main() -> None:
             referenced_mp3s.add(zh_file)
         en_ok = bool(en_file) and (target_audio_dir / en_file).exists()
         zh_ok = bool(zh_file) and (target_audio_dir / zh_file).exists()
-        seg["has_audio"] = en_ok and zh_ok
-        if not en_ok and en_file:
+        seg["has_audio"] = en_ok or zh_ok
+        if not en_ok and en_file and en_file not in missing_audio:
             missing_audio.append(en_file)
-        if not zh_ok and zh_file:
+        if not zh_ok and zh_file and zh_file not in missing_audio:
             missing_audio.append(zh_file)
 
     data["speech"] = speech
@@ -363,7 +366,7 @@ def main() -> None:
     if missing_audio:
         print(f"ℹ️  音檔待補（已標為 has_audio=false）：{len(missing_audio)} 支（{', '.join(missing_audio[:4])}{'...' if len(missing_audio) > 4 else ''}）")
     else:
-        print("   音檔驗證：所有段落雙軌 .mp3 均已就緒")
+        print("   音檔驗證：所有段落指定音軌 .mp3 均已就緒")
     if removed_orphans:
         print(f"🧹 已清理孤兒音檔：{', '.join(removed_orphans)}")
     for w in warnings:

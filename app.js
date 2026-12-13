@@ -1130,6 +1130,19 @@
     }
   }
 
+  function resolveSegmentTrack(seg, isZhEn) {
+    const hasEn = Boolean(seg && seg.audio_en);
+    const hasZh = Boolean(seg && seg.audio_zh);
+    if (hasEn && hasZh) {
+      const saved = activeTracks[seg.id];
+      if (saved === 'en' || saved === 'zh') return saved;
+      return isZhEn ? 'zh' : 'en';
+    }
+    if (hasEn) return 'en';
+    if (hasZh) return 'zh';
+    return null;
+  }
+
   // Tab 4: Speech Audio & Transcript
   function renderSpeechTab(data) {
     const panel = document.getElementById('panel-speech');
@@ -1152,24 +1165,35 @@
     const cardsHtml = segments
       .map((seg) => {
         const isOpen = openedSpeech.has(seg.id);
-        const defaultTrack = isZhEn ? 'zh' : 'en';
-        const track = activeTracks[seg.id] || defaultTrack;
-        const fileName = track === 'zh' ? seg.audio_zh : seg.audio_en;
-        const audioKey = `${seg.id}:${track}`;
-        const savedPos = getSavedAudioPos(data.week_id, audioKey);
+        const hasEn = Boolean(seg.audio_en);
+        const hasZh = Boolean(seg.audio_zh);
+        const isDualTrack = hasEn && hasZh;
+        const track = resolveSegmentTrack(seg, isZhEn);
+        const fileName = track === 'zh' ? seg.audio_zh : (track === 'en' ? seg.audio_en : '');
+        const audioKey = track ? `${seg.id}:${track}` : `${seg.id}:none`;
+        const savedPos = track ? getSavedAudioPos(data.week_id, audioKey) : 0;
 
         const enTrackLabel = isZhEn ? '英文示範譯文' : '英文原音';
         const zhTrackLabel = isZhEn ? '中文原音' : '中文示範譯文';
+        const loadBtnText = isDualTrack
+          ? '▶ 載入並播放音檔'
+          : (track === 'zh' ? '▶ 載入並播放中文實況原音' : '▶ 載入並播放英文實況原音');
+        const trackControlsHtml = isDualTrack
+          ? `
+                <span class="ctrl-label">音軌</span>
+                <button type="button" class="player-btn ${track === 'en' ? 'active' : ''}" data-track-seg="${escapeHtml(seg.id)}" data-track="en">${enTrackLabel}</button>
+                <button type="button" class="player-btn ${track === 'zh' ? 'active' : ''}" data-track-seg="${escapeHtml(seg.id)}" data-track="zh">${zhTrackLabel}</button>`
+          : '';
+        const statusPrefix = isDualTrack ? '待載入音軌' : '實況單軌原音';
+        const readyBadgeText = isDualTrack ? '🎧 雙語音檔就緒' : '🎧 實況原音就緒';
 
         const playerBlock = seg.has_audio && fileName
           ? `
           <div class="player-card" data-player-seg="${escapeHtml(seg.id)}">
             <div class="player-controls">
               <div class="ctrl-group">
-                <button type="button" class="player-btn is-primary" data-load-seg="${escapeHtml(seg.id)}">▶ 載入並播放音檔</button>
-                <span class="ctrl-label">音軌</span>
-                <button type="button" class="player-btn ${track === 'en' ? 'active' : ''}" data-track-seg="${escapeHtml(seg.id)}" data-track="en">${enTrackLabel}</button>
-                <button type="button" class="player-btn ${track === 'zh' ? 'active' : ''}" data-track-seg="${escapeHtml(seg.id)}" data-track="zh">${zhTrackLabel}</button>
+                <button type="button" class="player-btn is-primary" data-load-seg="${escapeHtml(seg.id)}">${loadBtnText}</button>
+                ${trackControlsHtml}
               </div>
               <div class="ctrl-group">
                 <span class="ctrl-label">倍速</span>
@@ -1184,7 +1208,7 @@
             </div>
             <audio class="audio-el" controls preload="none" data-audio-seg="${escapeHtml(seg.id)}" data-audio-key="${escapeHtml(audioKey)}" data-week-id="${escapeHtml(data.week_id)}"></audio>
             <div class="audio-meta-line">
-              <span data-track-label="${escapeHtml(seg.id)}">待載入音軌：${track === 'zh' ? zhTrackLabel : enTrackLabel}（${escapeHtml(fileName)}）</span>
+              <span data-track-label="${escapeHtml(seg.id)}">${statusPrefix}：${track === 'zh' ? zhTrackLabel : enTrackLabel}（${escapeHtml(fileName)}）</span>
               <span>${savedPos > 1 ? `已記憶進度 ${Math.floor(savedPos)} 秒・` : ''}共 ${(seg.pairs || []).length} 組句子</span>
             </div>
           </div>`
@@ -1222,7 +1246,7 @@
               <span class="chip-group">
                 <span class="ex-num-pill">${escapeHtml(seg.id.toUpperCase())}</span>
                 <span class="badge">${escapeHtml(seg.group || '')}</span>
-                <span class="badge ${seg.has_audio ? 'badge-ok' : 'badge-warn'}">${seg.has_audio ? '🎧 音檔就緒' : '📄 音檔待補'}</span>
+                <span class="badge ${seg.has_audio ? 'badge-ok' : 'badge-warn'}">${seg.has_audio ? readyBadgeText : '📄 音檔待補'}</span>
               </span>
               <span class="ex-zh-core">${escapeHtml(seg.title)}</span>
             </span>
@@ -1790,8 +1814,9 @@
         const audioEl = speechPanel.querySelector(`audio[data-audio-seg="${segId}"]`);
         const labelEl = speechPanel.querySelector(`[data-track-label="${segId}"]`);
         if (!seg || !audioEl) return;
-        const track = activeTracks[segId] || (isZhEn ? 'zh' : 'en');
-        const fileName = track === 'zh' ? seg.audio_zh : seg.audio_en;
+        const track = resolveSegmentTrack(seg, isZhEn);
+        const fileName = track === 'zh' ? seg.audio_zh : (track === 'en' ? seg.audio_en : '');
+        if (!track || !fileName) return;
         loadAndBindBlobAudio(audioEl, activeWeekId, `${segId}:${track}`, fileName, labelEl, loadSegBtn, true);
         return;
       }
@@ -1804,6 +1829,8 @@
         const audio = speechPanel.querySelector(`audio[data-audio-seg="${segId}"]`);
         const labelEl = speechPanel.querySelector(`[data-track-label="${segId}"]`);
         if (!seg || !audio) return;
+        const fileName = newTrack === 'zh' ? seg.audio_zh : seg.audio_en;
+        if (!fileName) return;
 
         const oldKey = audio.dataset.audioKey;
         if (oldKey && activeBlobState.audioEl === audio) {
@@ -1814,7 +1841,6 @@
         speechPanel.querySelectorAll(`[data-track-seg="${segId}"]`).forEach((b) => {
           b.classList.toggle('active', b.dataset.track === newTrack);
         });
-        const fileName = newTrack === 'zh' ? seg.audio_zh : seg.audio_en;
         const newKey = `${segId}:${newTrack}`;
         audio.dataset.audioKey = newKey;
         loadAndBindBlobAudio(audio, activeWeekId, newKey, fileName, labelEl, trackBtn, true);
@@ -1832,8 +1858,10 @@
         speechPanel.querySelectorAll('audio[data-audio-seg]').forEach((a) => {
           a.playbackRate = rate;
         });
+        const seg = segments.find((s) => s.id === segId);
         const targetAudio = speechPanel.querySelector(`audio[data-audio-seg="${segId}"]`);
-        const key = (targetAudio && targetAudio.dataset.audioKey) || `${segId}:${isZhEn ? 'zh' : 'en'}`;
+        const fallbackTrack = resolveSegmentTrack(seg, isZhEn) || (isZhEn ? 'zh' : 'en');
+        const key = (targetAudio && targetAudio.dataset.audioKey) || `${segId}:${fallbackTrack}`;
         writeLocalAudioProgress(activeWeekId, key, (targetAudio && targetAudio.currentTime) || 0, rate);
         return;
       }
