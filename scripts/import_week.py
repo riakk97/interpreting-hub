@@ -3,7 +3,7 @@
 Interpreting Hub (口譯備課總部) 每週一鍵打包腳本（私人 Google Drive 資料輸出版）
 
 功能：
-1. 自動偵測本機 Google Drive 桌面版同步資料夾（`~/Library/CloudStorage/GoogleDrive-*/My Drive/Interpreting_Hub_Data`），亦可用環境變數 `INTERPRETING_HUB_DATA_DIR` 或 `--output-dir` 指定，找不到時才退回本機暫存目錄 `~/projects/interpreting-hub-local-data`。
+1. 預設寫入 Google Drive 桌面版同步資料夾 `~/projects/interpreting-hub-local-data`（亦可用環境變數 `INTERPRETING_HUB_DATA_DIR` 或 `--output-dir` 指定）。
 2. 延遲檢查 ffmpeg：僅在實際需要轉檔音訊／抽軌（`.wav` / `.mp4`）時才檢查本機 ffmpeg（若無提示 `brew install ffmpeg`）。
 3. 驗證 JSON 結構、ID 唯一性、`vocab[].cat` 與 `exhibits[].pillars` 參照完整性，以及必填課程欄位。
 4. 自動轉換 `.wav` → 64 kbps 單聲道 `.mp3`，防止來源與目標同檔複製錯誤（SameFileError）。
@@ -31,20 +31,6 @@ def detect_default_output_dir() -> Path:
     env_dir = os.environ.get("INTERPRETING_HUB_DATA_DIR", "").strip()
     if env_dir:
         return Path(env_dir).expanduser()
-
-    cloud_root = Path.home() / "Library" / "CloudStorage"
-    try:
-        if cloud_root.is_dir():
-            for pattern in (
-                "GoogleDrive-*/My Drive/Interpreting_Hub_Data",
-                "GoogleDrive-*/*/Interpreting_Hub_Data",
-            ):
-                matches = sorted(p for p in cloud_root.glob(pattern) if p.is_dir())
-                if matches:
-                    return matches[0]
-    except OSError:
-        pass
-
     return Path.home() / "projects" / "interpreting-hub-local-data"
 
 
@@ -247,7 +233,7 @@ def main() -> None:
     parser.add_argument(
         "--output-dir",
         default="",
-        help="輸出根目錄（預設自動偵測本機 Google Drive 同步資料夾 Interpreting_Hub_Data）",
+        help="輸出根目錄（預設寫入 Google Drive 同步資料夾 ~/projects/interpreting-hub-local-data）",
     )
     parser.add_argument("--audio-dir", default="", help="來源音檔資料夾路徑（含 .wav 或 podcast*.wav）")
     parser.add_argument("--podcast", default="", help="指定男女雙人 Podcast 音檔路徑（可選）")

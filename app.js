@@ -6,7 +6,8 @@
   const OAUTH_SESS_KEY = 'interp_hub_oauth_sess_v1';
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
   const DEFAULT_CLIENT_ID = '193879941677-es5kl2ou16qm326jt075ot3euqui4ef0.apps.googleusercontent.com';
-  const DEFAULT_ROOT_FOLDER_ID = '1LrbFS4XpWB-UznutWRc2oYvqirEjB9Hd';
+  const DEFAULT_ROOT_FOLDER_ID = '1bonrtcAhgBdeCfYKw7l5k3gD-zt4dxb5';
+  const LEGACY_ROOT_FOLDER_IDS = new Set(['1LrbFS4XpWB-UznutWRc2oYvqirEjB9Hd']);
   const AUDIO_LOCAL_THROTTLE_MS = 5000;
 
   let indexData = null;
@@ -60,10 +61,20 @@
       const raw = localStorage.getItem(DRIVE_CFG_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
-      return {
+      const rawRoot = (parsed && parsed.rootFolderId ? String(parsed.rootFolderId) : '').trim();
+      const migrated = Boolean(rawRoot && LEGACY_ROOT_FOLDER_IDS.has(rawRoot));
+      const cfg = {
         clientId: ((parsed && parsed.clientId ? String(parsed.clientId) : '') || DEFAULT_CLIENT_ID).trim(),
-        rootFolderId: ((parsed && parsed.rootFolderId ? String(parsed.rootFolderId) : '') || DEFAULT_ROOT_FOLDER_ID).trim()
+        rootFolderId: (!rawRoot || migrated ? DEFAULT_ROOT_FOLDER_ID : rawRoot)
       };
+      if (migrated) {
+        try {
+          localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(cfg));
+        } catch (e) {
+          // ignore storage quota errors
+        }
+      }
+      return cfg;
     } catch (e) {
       return fallback;
     }
@@ -494,7 +505,7 @@
       const entries = getAllWeekEntries();
       if (!entries.length) {
         document.getElementById('week-banner').innerHTML =
-          '<div class="empty-state">Drive 的 <code>index.json</code> 目前沒有任何週次，請先執行 <code>import_week.py</code> 並上傳至 <code>Interpreting_Hub_Data</code>。</div>';
+          '<div class="empty-state">Drive 的 <code>index.json</code> 目前沒有任何週次，請先執行 <code>import_week.py</code> 並上傳至 <code>interpreting-hub-local-data</code>。</div>';
         return;
       }
 
