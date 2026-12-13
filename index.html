@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#F8FAFD" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="口譯備課" />
+  <title>口譯備課總部 Interpreting Hub</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-row">
+          <button type="button" class="icon-btn mobile-menu-btn hidden" id="drawer-open-btn" aria-label="開啟課程目錄" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="brand-group">
+            <h1 class="brand-title">口譯備課總部</h1>
+            <span class="brand-sub" id="topbar-sub">Interpreting Hub・私人雲端讀取</span>
+          </div>
+        </div>
+
+        <div class="search-wrap hidden" id="global-search-wrap" role="search">
+          <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            class="search-input"
+            id="global-search-input"
+            placeholder="跨週全庫搜尋：詞彙、演講地圖、數字或逐字稿（例：REER、157%、Plaza、最後借款人）..."
+            aria-label="跨週全庫搜尋"
+          />
+          <button type="button" class="clear-btn hidden" id="global-search-clear" aria-label="清除全庫搜尋">✕</button>
+        </div>
+
+        <div class="account-group">
+          <button type="button" class="account-pill" id="drive-account-btn" title="Google Drive 連線與設定">
+            <span class="status-dot" id="drive-status-dot"></span>
+            <span id="drive-status-label">未登入 Drive</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Pre-Login Auth Gate (Zero Course Data Exposed Before Sign-In) -->
+    <section class="auth-gate-wrap" id="auth-gate">
+      <div class="auth-card">
+        <div class="auth-badge-row">
+          <span class="kicker-pill">零資料公開外殼</span>
+          <span class="kicker-pill muted">Google Drive Read-Only</span>
+        </div>
+        <h2 class="auth-title">使用 Google 帳號登入以載入私人備課庫</h2>
+        <p class="auth-desc">
+          為保護課堂講義與閉門講者教材隱私，本網站不含任何教材與音檔。登入後將直接以唯讀權限（<code>drive.readonly</code>）從您的私人 Google Drive 資料夾（<code>Interpreting_Hub_Data</code>）即時載入課程 JSON 與語音。
+        </p>
+
+        <div class="auth-primary-actions">
+          <button type="button" class="btn btn-primary auth-signin-btn" id="google-signin-btn">
+            使用 Google 帳號登入以載入私人備課庫
+          </button>
+        </div>
+
+        <details class="auth-setup-details" id="auth-setup-details">
+          <summary>首次設定：填入 OAuth Client ID 與資料夾 ID</summary>
+          <div class="auth-setup-body">
+            <label class="field-label" for="auth-client-id">Google OAuth 2.0 Client ID</label>
+            <input
+              type="text"
+              class="text-input"
+              id="auth-client-id"
+              placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+            />
+            <label class="field-label" for="auth-folder-id">Google Drive 根資料夾 ID（Interpreting_Hub_Data）</label>
+            <input
+              type="text"
+              class="text-input"
+              id="auth-folder-id"
+              placeholder="1LrbFS4XpWB-UznutWRc2oYvqirEjB9Hd"
+            />
+            <div class="auth-setup-actions">
+              <button type="button" class="btn btn-sm" id="auth-save-cfg-btn">儲存設定於本機</button>
+              <span class="auth-setup-hint">設定僅存於此裝置的 <code>localStorage</code>，不會上傳至 GitHub。</span>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Mobile Drawer Backdrop -->
+    <div class="drawer-backdrop hidden" id="drawer-backdrop" aria-hidden="true"></div>
+
+    <!-- Main Layout: Sidebar + Workspace (Hidden Until Signed In) -->
+    <div class="layout-body hidden" id="layout-body">
+      <aside class="sidebar" id="sidebar" aria-label="課程與週次目錄">
+        <div class="sidebar-header">
+          <span class="sidebar-heading">課程與週次目錄</span>
+          <button type="button" class="icon-btn mobile-close-btn" id="drawer-close-btn" aria-label="關閉課程目錄">✕</button>
+        </div>
+        <div class="sidebar-scroll" id="course-tree"></div>
+        <div class="sidebar-footer">
+          <div class="sidebar-tip" id="sidebar-stats">載入中...</div>
+        </div>
+      </aside>
+
+      <main class="workspace" id="workspace">
+        <!-- Global Cross-Week Search Results View -->
+        <section class="global-search-panel hidden" id="global-search-panel" aria-live="polite">
+          <div class="panel-header-card">
+            <div>
+              <h2 class="section-title" id="global-search-heading">跨週全庫搜尋結果</h2>
+              <p class="section-desc" id="global-search-sub">搜尋涵蓋詞彙閃卡、演講地圖＆陷阱表與逐字稿。</p>
+            </div>
+            <button type="button" class="btn btn-sm" id="global-search-close">返回週次教材</button>
+          </div>
+          <div class="chip-group search-scope-chips" id="global-search-scope-group">
+            <button type="button" class="chip active" data-scope="all">全部類別</button>
+            <button type="button" class="chip" data-scope="vocab">詞彙閃卡</button>
+            <button type="button" class="chip" data-scope="map">演講地圖＆陷阱</button>
+            <button type="button" class="chip" data-scope="speech">逐字稿</button>
+          </div>
+          <div class="global-results-list" id="global-results-list"></div>
+        </section>
+
+        <!-- Active Week Workspace -->
+        <section id="week-workspace">
+          <div class="week-banner" id="week-banner"></div>
+
+          <nav class="tab-nav" role="tablist" aria-label="每週備課五大分頁" id="week-tab-nav">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">
+              總覽＆講者背景
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="vocab">
+              詞彙閃卡 <span class="tab-count" id="tab-count-vocab">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="map">
+              演講地圖＆陷阱 <span class="tab-count" id="tab-count-map">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="speech">
+              模擬演講＋逐字稿 <span class="tab-count" id="tab-count-speech">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="notes">
+              課後復盤筆記
+            </button>
+          </nav>
+
+          <!-- Tab 1: Overview & Speaker Background -->
+          <div class="tab-panel active" id="panel-overview" role="tabpanel"></div>
+
+          <!-- Tab 2: Vocab Flashcards -->
+          <div class="tab-panel" id="panel-vocab" role="tabpanel"></div>
+
+          <!-- Tab 3: Speech Map & Traps -->
+          <div class="tab-panel" id="panel-map" role="tabpanel"></div>
+
+          <!-- Tab 4: Mock Speech Audio + Transcript -->
+          <div class="tab-panel" id="panel-speech" role="tabpanel"></div>
+
+          <!-- Tab 5: Post-class Review Notes -->
+          <div class="tab-panel" id="panel-notes" role="tabpanel"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Drive Settings & Local Progress Backup Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settings-modal-title">Google Drive 連線與本機學習紀錄</h2>
+        <button type="button" class="icon-btn" id="settings-modal-close" aria-label="關閉設定視窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="drive-summary-box" id="drive-summary-box"></div>
+
+        <label class="field-label" for="cfg-client-id">Google OAuth 2.0 Client ID</label>
+        <input
+          type="text"
+          class="text-input"
+          id="cfg-client-id"
+          placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+        />
+
+        <label class="field-label" for="cfg-folder-id">Google Drive 根資料夾 ID</label>
+        <input type="text" class="text-input" id="cfg-folder-id" placeholder="1LrbFS4XpWB-UznutWRc2oYvqirEjB9Hd" />
+
+        <div class="modal-actions-row">
+          <button type="button" class="btn btn-primary" id="save-drive-cfg-btn">儲存設定</button>
+          <button type="button" class="btn" id="reload-drive-btn">重新讀取 Drive 資料夾</button>
+          <button type="button" class="btn btn-danger hidden" id="signout-btn">登出帳號</button>
+        </div>
+
+        <hr class="modal-divider" />
+
+        <div class="backup-row">
+          <span class="backup-label">本機詞彙熟練度與筆記備份（JSON）</span>
+          <div class="chip-group">
+            <button type="button" class="btn btn-sm" id="export-backup-btn">匯出本機進度</button>
+            <label class="btn btn-sm" for="import-backup-file">匯入本機進度</label>
+            <input type="file" id="import-backup-file" accept=".json,application/json" class="hidden" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
